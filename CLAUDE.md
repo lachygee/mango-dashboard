@@ -37,3 +37,17 @@ deleted three working functions). Always make changes here and push.
 - `inbound-email` / `extract-pdf` / `save-pdf-upload`: Tom.
 
 Both push to this same repo — don't deploy separately.
+
+## Commit author (important — or Netlify refuses to deploy)
+
+Netlify's free plan only builds commits to this private repo from verified team
+members. Commits must be authored by a GitHub account that belongs to the Netlify
+team (e.g. `lachygee`, via the repo-local git email
+`364389915+lachygee@users.noreply.github.com`), and must NOT carry
+`Co-Authored-By:` trailers for anyone outside the team (e.g. Claude) — otherwise
+the deploy fails with "Build blocked: Unrecognized Git contributor".
+
+## Hidden features
+
+`XERO_ENABLED` and `MATERIALS_ENABLED` flags near the top of the script in
+`index.html` are `false` for now; set to `true` to bring those features back.
