@@ -11,6 +11,8 @@
   <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
 
   <style>
+    /* Xero integration switched off until it's fixed — see XERO_ENABLED in the script */
+    body.xero-off .xero-only { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
@@ -1088,7 +1090,7 @@
   <button class="tab-btn"            id="tab-pending"  onclick="switchTab('pending')">&#128203; Pending Jobs</button>
   <button class="tab-btn"            id="tab-quotes"   onclick="switchTab('quotes')">&#128233; To Quote<span class="tab-badge" id="quotes-badge"></span></button>
   <button class="tab-btn"            id="tab-materials" onclick="switchTab('materials')">&#128230; Materials</button>
-  <button class="tab-btn"            id="tab-settings"  onclick="switchTab('settings')">&#9881;&#65039; Settings</button>
+  <button class="tab-btn xero-only"  id="tab-settings"  onclick="switchTab('settings')">&#9881;&#65039; Settings</button>
 </div>
 
 <!-- ── Clients panel ── -->
@@ -1154,7 +1156,7 @@
       <button class="view-toggle-btn active" id="view-btn-week"  onclick="switchSchedView('week')">Week</button>
       <button class="view-toggle-btn"        id="view-btn-month" onclick="switchSchedView('month')">Month</button>
     </div>
-    <span class="xero-job-badge xero-job-drafted" id="xero-drafts-count" style="margin-left:auto;display:none" title="Draft invoices waiting in Xero to be checked and sent">&#128230;</span>
+    <span class="xero-job-badge xero-job-drafted xero-only" id="xero-drafts-count" style="margin-left:auto;display:none" title="Draft invoices waiting in Xero to be checked and sent">&#128230;</span>
     <button class="btn btn-green" onclick="openAddOneOff()">+ Add One-off Job</button>
   </div>
 
@@ -1506,28 +1508,28 @@
           <label>Notes</label>
           <textarea id="f-notes" placeholder="Special instructions, gate codes, preferences…"></textarea>
         </div>
-        <div class="fg span2" style="margin-top:0.4rem;padding-top:0.6rem;border-top:1px solid #f3f4f6">
+        <div class="xero-only fg span2" style="margin-top:0.4rem;padding-top:0.6rem;border-top:1px solid #f3f4f6">
           <label style="font-weight:700;color:#1b4332">Invoicing</label>
         </div>
-        <div class="fg span2">
+        <div class="xero-only fg span2">
           <label>Xero contact</label>
           <input type="text" id="f-xeroContactName" list="xero-contact-suggestions" placeholder="Start typing to search…" oninput="onXeroContactPicked()" autocomplete="off">
           <datalist id="xero-contact-suggestions"></datalist>
           <input type="hidden" id="f-xeroContactId">
         </div>
-        <div class="fg span2">
+        <div class="xero-only fg span2">
           <label>Invoice description</label>
           <input type="text" id="f-invoiceDescription" placeholder="Garden maintenance – {date}">
         </div>
-        <div class="fg">
+        <div class="xero-only fg">
           <label>Amount (ex GST)</label>
           <input type="number" min="0" step="0.01" id="f-invoiceAmountExGst" placeholder="0.00">
         </div>
-        <div class="fg">
+        <div class="xero-only fg">
           <label>Xero account code</label>
           <input type="text" id="f-invoiceAccountCode" placeholder="200">
         </div>
-        <div class="fg span2">
+        <div class="xero-only fg span2">
           <label class="fg-checkbox-row">
             <input type="checkbox" id="f-autoInvoice" checked>
             Automatically draft an invoice in Xero when a job for this client is marked complete
@@ -2128,6 +2130,11 @@ let editingMaterialId        = null;
 let materialDetailId         = null;
 let materialCsvParsed        = null;  // { creates, updates, errors } awaiting user confirmation
 
+// Xero integration is switched OFF until it's fixed: hides every Xero button, badge and
+// form field, and stops completed jobs from drafting invoices. Set to true to turn it back on.
+const XERO_ENABLED = false;
+if (!XERO_ENABLED) document.body.classList.add('xero-off');
+
 const DEFAULT_BASE_ADDRESS = '30 Elsfield Way, Bassendean WA';
 let settingsData    = {};   // Firestore settings/company doc — { baseAddress }
 let settingsUnsub    = null;
@@ -2161,7 +2168,7 @@ auth.onAuthStateChanged(user => {
   if (user) {
     screen.style.display = 'none';
     startSync();
-    handleXeroRedirectParams();
+    if (XERO_ENABLED) handleXeroRedirectParams();
   } else {
     screen.style.display = 'flex';
     if (_unsub)      { _unsub();      _unsub      = null; }
@@ -2297,7 +2304,7 @@ function switchTab(tab) {
     startMaterialPricingSync();
     renderMaterials();
   }
-  if (tab === 'settings') {
+  if (tab === 'settings' && XERO_ENABLED) {
     refreshXeroStatus();
   }
 }
@@ -2780,6 +2787,7 @@ function clearForm() {
 
 // ── Xero contact picker (Add/Edit Client modal) ─────────────────────────────
 async function populateXeroContactList() {
+  if (!XERO_ENABLED) return;
   const list = document.getElementById('xero-contact-suggestions');
   if (!list) return;
   if (!xeroContactsCache) {
@@ -3114,7 +3122,7 @@ function renderSchedJob(job) {
     : '';
 
   let xeroBadgeHtml = '';
-  if (done && job.type === 'client') {
+  if (XERO_ENABLED && done && job.type === 'client') {
     const invClient = clients.find(x => x.id === job.clientId);
     if (job.xeroInvoiceId) {
       xeroBadgeHtml = `<a class="xero-job-badge xero-job-drafted" href="https://go.xero.com/AccountsReceivable/Edit.aspx?InvoiceID=${encodeURIComponent(job.xeroInvoiceId)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open draft in Xero">&#10003; Drafted${job.xeroInvoiceNumber ? ' &middot; ' + esc(job.xeroInvoiceNumber) : ''}</a>`;
@@ -6174,6 +6182,7 @@ async function saveXeroMatches() {
 // Fire-and-forget by design: completion has already been written to Firestore
 // by the time this runs, so a Xero failure here never blocks or reverses it.
 async function triggerAutoInvoice(entryId, client) {
+  if (!XERO_ENABLED) return;
   if (!client || client.autoInvoice === false || !client.xeroContactId) return;
   try {
     const snap = await db.collection('schedule').doc(entryId).get();
@@ -6218,6 +6227,7 @@ async function triggerAutoInvoice(entryId, client) {
 }
 
 function updateXeroDraftsCount() {
+  if (!XERO_ENABLED) return;
   const el = document.getElementById('xero-drafts-count');
   if (!el) return;
   const n = schedEntries.filter(e => e.xeroInvoiceId && e.invoiceStatus === 'drafted').length;
