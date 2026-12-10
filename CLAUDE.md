@@ -38,14 +38,13 @@ deleted three working functions). Always make changes here and push.
 
 Both push to this same repo — don't deploy separately.
 
-## Commit author (important — or Netlify refuses to deploy)
+## Why this repo is public
 
-Netlify's free plan only builds commits to this private repo from verified team
-members. Commits must be authored by a GitHub account that belongs to the Netlify
-team (e.g. `lachygee`, via the repo-local git email
-`364389915+lachygee@users.noreply.github.com`), and must NOT carry
-`Co-Authored-By:` trailers for anyone outside the team (e.g. Claude) — otherwise
-the deploy fails with "Build blocked: Unrecognized Git contributor".
+Netlify's free plan refuses to build a *private* repo unless the commit comes
+from a verified Netlify team member ("Build blocked: Unrecognized Git
+contributor"). The team has one seat, so the repo was made public on 2026-12-10
+to let both Lachy and Tom deploy. Never commit secrets — they live in Netlify
+environment variables. If the repo is made private again, deploys will stop.
 
 ## Hidden features
 
