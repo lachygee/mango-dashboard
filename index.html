@@ -13,6 +13,8 @@
   <style>
     /* Xero integration switched off until it's fixed — see XERO_ENABLED in the script */
     body.xero-off .xero-only { display: none !important; }
+    /* Materials tab switched off for now — see MATERIALS_ENABLED in the script */
+    body.materials-off .materials-only { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
@@ -1089,7 +1091,7 @@
   <button class="tab-btn"            id="tab-schedule" onclick="switchTab('schedule')">&#128197; Schedule</button>
   <button class="tab-btn"            id="tab-pending"  onclick="switchTab('pending')">&#128203; Pending Jobs</button>
   <button class="tab-btn"            id="tab-quotes"   onclick="switchTab('quotes')">&#128233; To Quote<span class="tab-badge" id="quotes-badge"></span></button>
-  <button class="tab-btn"            id="tab-materials" onclick="switchTab('materials')">&#128230; Materials</button>
+  <button class="tab-btn materials-only" id="tab-materials" onclick="switchTab('materials')">&#128230; Materials</button>
   <button class="tab-btn xero-only"  id="tab-settings"  onclick="switchTab('settings')">&#9881;&#65039; Settings</button>
 </div>
 
@@ -2134,6 +2136,10 @@ let materialCsvParsed        = null;  // { creates, updates, errors } awaiting u
 // form field, and stops completed jobs from drafting invoices. Set to true to turn it back on.
 const XERO_ENABLED = false;
 if (!XERO_ENABLED) document.body.classList.add('xero-off');
+
+// Materials tab is switched OFF for now (hidden from the tab bar). Set to true to turn it back on.
+const MATERIALS_ENABLED = false;
+if (!MATERIALS_ENABLED) document.body.classList.add('materials-off');
 
 const DEFAULT_BASE_ADDRESS = '30 Elsfield Way, Bassendean WA';
 let settingsData    = {};   // Firestore settings/company doc — { baseAddress }
