@@ -656,6 +656,27 @@
     .sched-job-lastservice { font-size: 0.925rem; font-weight: 700; color: #4b5563; white-space: nowrap; }
     .sched-job-lastservice .sched-overdue-mark { color: #dc2626; }
 
+    /* ── Schedule on phones/small tablets: stack the days instead of 5 fixed 250px columns
+       (a centred grid wider than the screen got cut off on the left and couldn't be scrolled to) ── */
+    @media (max-width: 760px) {
+      #schedule-panel { overflow-x: hidden; }
+      .sched-week-wrap { max-width: none; }
+      .sched-grid { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+      .sched-day { min-height: 0; }
+      .sched-header { gap: 0.4rem; }
+      .sched-week-label { min-width: 0; flex: 1 1 100%; order: -1; }
+      .sched-notes-cols { flex-direction: column; }
+      .sched-notes-col { height: auto; max-height: 140px; padding: 0.25rem 0; }
+      .sched-notes-divider { width: auto; height: 1px; margin: 0.35rem 0; }
+      .month-calendar { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .month-cal-header, .month-cal-grid { min-width: 560px; }
+    }
+    /* Touch screens can't hover, so always show the hover-only schedule buttons */
+    @media (hover: none) {
+      .sched-markall-btn { opacity: 1; }
+      .sched-push-btn { opacity: 1; transform: none; }
+    }
+
     @media (max-width: 600px) {
       .header { flex-direction: column; gap: 0.3rem; align-items: flex-start; }
       .header-right { align-items: flex-start; }
