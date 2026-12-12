@@ -1048,6 +1048,23 @@
       .sched-push-btn { opacity: 1; transform: none; }
     }
 
+
+    /* ── Compact header on phones: one short band instead of ~30% of the screen ── */
+    @media (max-width: 600px) {
+      .header { flex-direction: column; align-items: stretch; gap: 0.2rem; padding: 0.35rem 0.75rem 0.4rem; }
+      .header-brand { gap: 0.7rem; }
+      .header-logo { height: 72px; }
+      .header h1 { font-size: 1.4rem; line-height: 1.12; letter-spacing: -0.2px; }
+      .header-sub { display: none; }
+      .header-right { flex-direction: row; align-items: center; justify-content: space-between; gap: 0.5rem; }
+      .header-date { font-size: 0.74rem; }
+      .sync-row { gap: 0.45rem; }
+      .signout-btn { padding: 0.15rem 0.5rem; font-size: 0.7rem; }
+    }
+    /* Quotes / Reminders notes aren't needed on phones */
+    @media (max-width: 760px) {
+      .sched-notes-bar { display: none; }
+    }
   </style>
 </head>
 <body>
