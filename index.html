@@ -2138,6 +2138,7 @@ let _unsub         = null;
 let lastAction     = null;   // { label, ops[] } — most recent undoable action
 
 let currentTab     = 'clients';
+let openedDefaultTab = false;
 let schedWeekStart = null;   // Monday Date object
 let schedEntries   = [];     // Firestore schedule docs
 let schedUnsub     = null;
@@ -2216,6 +2217,11 @@ auth.onAuthStateChanged(user => {
     screen.style.display = 'none';
     startSync();
     if (XERO_ENABLED) handleXeroRedirectParams();
+    // Phones open on the Schedule tab instead of Clients (once per page load)
+    if (!openedDefaultTab) {
+      openedDefaultTab = true;
+      if (window.matchMedia('(max-width: 760px)').matches) switchTab('schedule');
+    }
   } else {
     screen.style.display = 'flex';
     if (_unsub)      { _unsub();      _unsub      = null; }
