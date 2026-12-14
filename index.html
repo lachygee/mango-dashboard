@@ -1702,22 +1702,11 @@
           <input type="hidden" id="f-xeroContactId">
         </div>
         <div class="xero-only fg span2">
-          <label>Invoice description</label>
-          <input type="text" id="f-invoiceDescription" placeholder="Garden maintenance – {date}">
-        </div>
-        <div class="xero-only fg">
-          <label>Amount (ex GST)</label>
-          <input type="number" min="0" step="0.01" id="f-invoiceAmountExGst" placeholder="0.00">
-        </div>
-        <div class="xero-only fg">
-          <label>Xero account code</label>
-          <input type="text" id="f-invoiceAccountCode" placeholder="200">
-        </div>
-        <div class="xero-only fg span2">
           <label class="fg-checkbox-row">
             <input type="checkbox" id="f-autoInvoice" checked>
             Automatically draft an invoice in Xero when a job for this client is marked complete
           </label>
+          <div style="font-size:0.75rem;color:#6b7280;margin-top:0.25rem">Copies this client's last invoice in Xero with the job's date.</div>
         </div>
       </div>
     </div>
@@ -2979,9 +2968,6 @@ function openEdit(id) {
   document.getElementById('f-notes').value       = c.notes       || '';
   document.getElementById('f-xeroContactName').value     = c.xeroContactName     || '';
   document.getElementById('f-xeroContactId').value       = c.xeroContactId       || '';
-  document.getElementById('f-invoiceDescription').value  = c.invoiceDescription  || 'Garden maintenance – {date}';
-  document.getElementById('f-invoiceAmountExGst').value  = c.invoiceAmountExGst != null ? c.invoiceAmountExGst : '';
-  document.getElementById('f-invoiceAccountCode').value  = c.invoiceAccountCode  || '200';
   document.getElementById('f-autoInvoice').checked       = c.autoInvoice !== false;
   populateAreaList();
   populateXeroContactList();
@@ -3000,8 +2986,6 @@ function clearForm() {
   document.getElementById('f-frequency').value = '';
   document.getElementById('f-region').value    = 'Other';
   document.getElementById('f-lockToSchedule').checked = false;
-  document.getElementById('f-invoiceDescription').value = 'Garden maintenance – {date}';
-  document.getElementById('f-invoiceAccountCode').value = '200';
   document.getElementById('f-autoInvoice').checked = true;
 }
 
@@ -3046,9 +3030,6 @@ async function saveClient() {
     notes:       document.getElementById('f-notes').value.trim(),
     xeroContactId:       document.getElementById('f-xeroContactId').value || null,
     xeroContactName:     document.getElementById('f-xeroContactName').value.trim() || null,
-    invoiceDescription:  document.getElementById('f-invoiceDescription').value.trim() || 'Garden maintenance – {date}',
-    invoiceAmountExGst:  document.getElementById('f-invoiceAmountExGst').value !== '' ? parseFloat(document.getElementById('f-invoiceAmountExGst').value) : null,
-    invoiceAccountCode:  document.getElementById('f-invoiceAccountCode').value.trim() || '200',
     autoInvoice:         document.getElementById('f-autoInvoice').checked,
   };
   if (editingId && data.nextVisit === editingOriginalNextVisit) {
@@ -6778,24 +6759,14 @@ async function triggerAutoInvoice(entryId, client) {
     const entry = snap.data();
     if (!entry || entry.xeroInvoiceId) return; // idempotent — already drafted for this job
 
-    const amount = typeof entry.priceExGst === 'number' ? entry.priceExGst : client.invoiceAmountExGst;
-    if (amount == null) {
-      await db.collection('schedule').doc(entryId).update({ invoiceStatus: 'failed', invoiceError: 'No invoice amount set for this client or job.' });
-      toast(`Invoice not drafted — no price set for ${client.name || 'this client'}.`, 'err');
-      return;
-    }
-
-    const invoiceDate = entry.doneDate || toISO(todayDate());
-    const description = (client.invoiceDescription || 'Garden maintenance – {date}').replace('{date}', fmtDate(invoiceDate));
+    // The function copies the client's latest Xero invoice and re-dates it.
+    const invoiceDate = entry.doneDate || entry.date || toISO(todayDate());
 
     const result = await xeroFetch('xero-create-invoice', {
       method: 'POST',
       body: JSON.stringify({
         jobId: entryId,
         xeroContactId: client.xeroContactId,
-        description,
-        amountExGst: amount,
-        accountCode: client.invoiceAccountCode || '200',
         invoiceDate,
       }),
     });
