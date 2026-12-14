@@ -476,7 +476,6 @@
       transition: border-color 0.15s;
     }
     .sched-day.drag-over { border-color: #2d6a4f; background: #f0fdf4; }
-    .sched-day.sched-today { border-color: #86efac; }
 
     .sched-day-header {
       display: flex;
@@ -487,10 +486,8 @@
       border-bottom: 1px solid #e5e7eb;
       gap: 0.18rem;
     }
-    .sched-today .sched-day-header { background: #f0fdf4; }
     .sched-day-header-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.3rem; }
     .sched-day-name { grid-column: 2; text-align: center; font-size: 0.984rem; font-weight: 700; color: #1a1a1a; }
-    .sched-today .sched-day-name { color: #15803d; }
     .sched-markall-btn {
       grid-column: 1; justify-self: start;
       width: 20px; height: 20px; border-radius: 5px;
@@ -532,7 +529,6 @@
       background: #f9fafb; border-bottom: 1px solid #f0fdf4;
       min-height: 1.55rem;
     }
-    .sched-today .sched-avail-row { background: #f0fdf4; border-bottom-color: #bbf7d0; }
     .avail-chip {
       background: #dcfce7; color: #15803d;
       border-radius: 999px; padding: 0.04rem 0.4rem;
@@ -1206,6 +1202,26 @@
 
     /* Xero tab: logo badge, sits at the far right of the tab bar */
     .xero-tab-logo { width: 1.05em; height: 1.05em; vertical-align: -0.17em; margin-right: 0.15rem; }
+
+    /* ── Week view day columns: header area (date, weather, worker chips) as a title bar ── */
+    /* Runs edge to edge over the column's 2px (transparent) border and follows its rounded top. */
+    .sched-day-header {
+      background: #e6f2ea;
+      margin: -2px -2px 0;
+      border-radius: 10px 10px 0 0;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .sched-avail-row {
+      background: #e6f2ea;
+      margin: 0 -2px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    /* One divider, under the whole header area */
+    .sched-day-header:has(+ .sched-avail-row) { border-bottom-color: transparent; }
+    /* Today: solid brand-green header, white date; weather pill + chips keep their light backgrounds */
+    .sched-today .sched-day-header,
+    .sched-today .sched-avail-row { background: #2d6a4f; }
+    .sched-today .sched-day-name { color: #fff; }
   </style>
 </head>
 <body>
