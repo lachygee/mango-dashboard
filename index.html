@@ -422,7 +422,7 @@
 
     /* ── Schedule panel ── */
     #schedule-panel { padding: 1rem 1.5rem; overflow-x: auto; }
-    .sched-week-wrap { max-width: calc(5 * 250px + 4 * 0.65rem); margin: 0 auto; }
+    .sched-week-wrap { max-width: calc(6 * 250px + 5 * 0.65rem); margin: 0; }
 
     .sched-header {
       display: flex;
@@ -1064,6 +1064,54 @@
     /* Quotes / Reminders notes aren't needed on phones */
     @media (max-width: 760px) {
       .sched-notes-bar { display: none; }
+    }
+
+    /* ── Unplaced Jobs tray: 6th column, computer view only ── */
+    .sched-grid.has-tray { grid-template-columns: repeat(5, 250px) 250px; justify-content: start; }
+    .sched-tray {
+      background: #fffbeb; border: 2px dashed #fcd34d; border-radius: 10px;
+      display: flex; flex-direction: column; min-height: 220px;
+    }
+    .sched-tray-header {
+      display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+      padding: 0.6rem 0.5rem; border-bottom: 1px solid #fde68a;
+    }
+    .sched-tray-title { font-size: 0.984rem; font-weight: 700; color: #92400e; }
+    .sched-tray-body { padding: 0.45rem; }
+    .sched-tray-day { margin-bottom: 0.55rem; }
+    .sched-tray-day-label {
+      font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+      color: #92400e; opacity: 0.85; margin: 0 0 0.25rem 0.1rem;
+    }
+    .sched-tray-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
+    .sched-tray-job {
+      position: relative; background: #fefce8; border: 2px dashed #fcd34d; border-radius: 6px;
+      padding: 0.3rem 1.05rem 0.3rem 0.4rem; cursor: grab; user-select: none; min-width: 0;
+    }
+    .sched-tray-job:hover { box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+    .sched-tray-job.sched-dragging { opacity: 0.4; }
+    .sched-tray-job-name {
+      font-size: 0.72rem; font-weight: 600; color: #1f2937; line-height: 1.25;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .sched-tray-job-sub { font-size: 0.64rem; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sched-tray-dismiss {
+      position: absolute; top: 2px; right: 2px; width: 15px; height: 15px; padding: 0;
+      border: none; background: transparent; color: #b45309; font-size: 0.62rem; cursor: pointer;
+      opacity: 0.55; line-height: 1;
+    }
+    .sched-tray-dismiss:hover { opacity: 1; }
+
+    /* ── "Open in Maps" strip on job cards: phones only ── */
+    .sched-maps-strip { display: none; }
+    @media (max-width: 760px) {
+      .sched-maps-strip {
+        display: flex; align-items: center; justify-content: center; gap: 0.3rem;
+        margin: 0.45rem -0.5rem -0.6rem; padding: 0.4rem 0.5rem;
+        border-top: 1px solid #e5e7eb; border-radius: 0 0 6px 6px;
+        background: #f0fdf4; color: #1b4332; font-size: 0.75rem; font-weight: 600; text-decoration: none;
+      }
+      .sched-maps-strip:active { background: #dcfce7; }
     }
   </style>
 </head>
@@ -3045,14 +3093,14 @@ function renderSchedule() {
       .map(e => e.clientId)
   );
 
-  // Build suggested jobs per day
+  // Build suggested jobs per day (never on a weekend: Sat/Sun due dates go to that Friday)
   const suggested = {};
   days.forEach(d => { suggested[d] = []; });
 
   clients.forEach(c => {
     if (!c.nextVisit) return;
     if (savedClientIds.has(c.id)) return;
-    const nv = c.nextVisit;
+    const nv = weekendToFriday(c.nextVisit);
     if (nv >= days[0] && nv <= days[6]) {
       suggested[nv].push(c);
     } else if (nv < days[0]) {
@@ -3060,11 +3108,16 @@ function renderSchedule() {
     }
   });
 
+  // Computer view: suggested jobs sit in the Unplaced Jobs tray (6th column) instead of
+  // the day columns. Phones keep them in the days, as before.
+  const trayMode = !isMobileView();
+  grid.classList.toggle('has-tray', trayMode);
+
   const visibleDays = days.slice(schedDayOffset, schedDayOffset + 5);
 
   grid.innerHTML = visibleDays.map((dayISO, i) => {
     const dayEntries  = schedEntries.filter(e => e.date === dayISO && !e.dismissed);
-    const daySuggested = suggested[dayISO] || [];
+    const daySuggested = trayMode ? [] : (suggested[dayISO] || []);
     const isToday = dayISO === todayISO;
 
     const allJobs = [
@@ -3118,8 +3171,72 @@ function renderSchedule() {
         ${bodyHtml || '<div class="sched-empty-day">No jobs</div>'}
       </div>
     </div>`;
-  }).join('');
+  }).join('') + (trayMode ? renderUnplacedTray(days.slice(0, 5), suggested) : '');
 }
+
+// True on phones / narrow screens (same breakpoint as the mobile CSS)
+function isMobileView() {
+  return window.matchMedia('(max-width: 760px)').matches;
+}
+
+// Suggested jobs are never put on a weekend: a Saturday or Sunday date becomes the Friday before.
+function weekendToFriday(iso) {
+  const d = parseDate(iso);
+  if (!d) return iso;
+  const dow = d.getDay(); // 0 = Sun, 6 = Sat
+  if (dow === 6) return toISO(addDaysDate(d, -1));
+  if (dow === 0) return toISO(addDaysDate(d, -2));
+  return iso;
+}
+function addDaysDate(d, n) {
+  const x = new Date(d); x.setDate(x.getDate() + n); return x;
+}
+
+// ── Unplaced Jobs tray (computer view only) ──────────────────────────────────
+// The week's suggested jobs, Monday → Friday top to bottom, as small chips (2 per row).
+// Dragging a chip onto a day schedules it there as a normal full-size job.
+function renderUnplacedTray(weekdays, suggested) {
+  const total = weekdays.reduce((n, d) => n + (suggested[d] || []).length, 0);
+  const sections = weekdays.map(dayISO => {
+    const list = suggested[dayISO] || [];
+    if (!list.length) return '';
+    const label = parseDate(dayISO).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+    const chips = list.map(c => {
+      const key = 'sug_' + c.id;
+      let marks = '';
+      if (c.nextVisit) {
+        const weeksOverdue = Math.min(Math.floor(Math.floor((todayDate() - parseDate(c.nextVisit)) / 86400000) / 7), 3);
+        if (weeksOverdue >= 1) marks = `<span class="sched-overdue-mark">${'!'.repeat(weeksOverdue)}</span> `;
+      }
+      return `<div class="sched-tray-job" draggable="true" data-key="${key}"
+                 ondragstart="handleSchedDragStart(event,'${key}')"
+                 onclick="openJobDetail('${key}','${dayISO}')"
+                 title="${esc(c.name)}${c.area ? ' · ' + esc(c.area) : ''} (drag onto a day to schedule)">
+        <button class="sched-tray-dismiss" title="Dismiss for this week" onclick="event.stopPropagation();dismissSchedJob('${key}','${dayISO}')">&#x2715;</button>
+        <div class="sched-tray-job-name">${marks}${esc(c.name)}</div>
+        ${c.area ? `<div class="sched-tray-job-sub">${esc(c.area)}</div>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="sched-tray-day">
+      <div class="sched-tray-day-label">${esc(label)}</div>
+      <div class="sched-tray-grid">${chips}</div>
+    </div>`;
+  }).join('');
+  return `<div class="sched-tray">
+    <div class="sched-tray-header">
+      <span class="sched-tray-title">Unplaced Jobs</span>
+      ${total ? `<span class="sched-job-count">${total}</span>` : ''}
+    </div>
+    <div class="sched-tray-body">
+      ${sections || '<div class="sched-empty-day">All jobs placed</div>'}
+    </div>
+  </div>`;
+}
+
+// Switch between tray (computer) and in-day suggestions (phone) when the window is resized
+window.matchMedia('(max-width: 760px)').addEventListener('change', () => {
+  if (currentTab === 'schedule' && schedViewMode === 'week') renderSchedule();
+});
 
 function renderSchedJob(job) {
   let name, address, area, serviceType, clientNotes, lastVisit, dueDate;
@@ -3233,6 +3350,10 @@ function renderSchedJob(job) {
     </div>` : ''}
     ${hoursDoneHtml}
     ${xeroBadgeHtml}
+    ${address ? `<a class="sched-maps-strip" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" draggable="false">
+      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+      Open in Maps
+    </a>` : ''}
   </div>`;
 }
 
@@ -3266,7 +3387,7 @@ function renderMonthView(grid) {
   }
   clients.forEach(c => {
     if (!c.nextVisit || savedClientIds.has(c.id)) return;
-    const nv = c.nextVisit;
+    const nv = weekendToFriday(c.nextVisit);
     if (nv >= firstISO && nv <= lastISO && suggested[nv]) {
       suggested[nv].push({ key: 'sug_' + c.id, type: 'client', clientId: c.id, date: nv, done: false });
     } else if (nv < firstISO && suggested[firstISO]) {
@@ -3342,7 +3463,7 @@ function handleSchedDragStart(event, key) {
   event.dataTransfer.setData('text/plain', key);
   // slight delay so the element renders before we fade it
   requestAnimationFrame(() => {
-    const el = document.querySelector(`.sched-job[data-key="${key}"]`);
+    const el = document.querySelector(`.sched-job[data-key="${key}"], .sched-tray-job[data-key="${key}"]`);
     if (el) el.classList.add('sched-dragging');
   });
 }
@@ -3350,7 +3471,7 @@ function handleSchedDragStart(event, key) {
 async function handleSchedDrop(event, targetDate) {
   event.preventDefault();
   event.currentTarget.classList.remove('drag-over');
-  document.querySelectorAll('.sched-job.sched-dragging').forEach(el => el.classList.remove('sched-dragging'));
+  document.querySelectorAll('.sched-dragging').forEach(el => el.classList.remove('sched-dragging'));
 
   const key = dragJobKey || event.dataTransfer.getData('text/plain');
   dragJobKey = null;
