@@ -1159,6 +1159,8 @@
     .notes-saved { position: absolute; right: 0.5rem; bottom: 0.2rem; font-size: 0.62rem; color: #d97706; }
     @media (max-width: 760px) { .notes-card { display: none; } }
     @media (hover: none) { .sched-tray-push, .notes-del-btn { opacity: 1; } }
+
+    .notes-card { height: auto; min-height: 84px; max-height: 132px; }
   </style>
 </head>
 <body>
@@ -2294,6 +2296,7 @@ let schedViewMode   = 'week';  // 'week' | 'month'
 let schedMonthStart = null;    // first day of displayed month (month view)
 let schedNoteItems     = [];
 let schedNoteEditTimer = null;
+let notesNeedResave    = false;
 
 const PRIORITY_ORDER = { 'Urgent': 3, 'High': 2, 'Medium': 1, 'Low': 0 };
 const PRIORITY_BADGE = { 'Urgent': 'p-urgent', 'High': 'p-high', 'Medium': 'p-medium', 'Low': 'p-low' };
@@ -2394,6 +2397,7 @@ function startSchedSync() {
     snap => {
       const notesDoc = snap.docs.find(d => d.id === 'schedule-notes');
       schedNoteItems = migrateScheduleNotes(notesDoc ? notesDoc.data() : null);
+      if (notesNeedResave) { notesNeedResave = false; saveScheduleNoteItems(); }
       schedEntries = snap.docs
         .filter(d => d.id !== 'schedule-notes')
         .map(d => ({ id: d.id, ...d.data() }));
@@ -2536,7 +2540,8 @@ function freqDays(freq) {
 }
 
 function addDays(iso, n) {
-  if (!iso || !n) return '';
+  if (!iso) return '';
+  if (!n) return iso; // adding 0 days is the same date (this used to return '' and wipe dates when pushing to Monday)
   const [y,mo,d] = iso.split('-').map(Number);
   const dt = new Date(y, mo-1, d);
   dt.setDate(dt.getDate() + n);
@@ -5583,7 +5588,20 @@ async function movePendingToQuote(id) {
 
 function migrateScheduleNotes(data) {
   if (!data) return [];
-  if (Array.isArray(data.items)) return data.items;
+  if (Array.isArray(data.items)) {
+    // Notes typed before Enter made a new dot point can hold several lines (and blank
+    // lines); turn each line into its own note and drop the blank ones.
+    const out = [];
+    let changed = false;
+    data.items.forEach(n => {
+      const lines = String(n.text || '').split('\n').map(l => l.trim()).filter(Boolean);
+      if (lines.length === 1 && lines[0] === n.text) { out.push(n); return; }
+      changed = true;
+      lines.forEach((l, i) => out.push({ ...n, id: i === 0 ? n.id : genNoteId(), text: l }));
+    });
+    if (changed) notesNeedResave = true;
+    return out;
+  }
   const text = data.text || '';
   if (!text.trim()) return [];
   const QUOTE_RX = /quote|quoted|quoting|price|pricing|estimate|\$/i;
@@ -5609,6 +5627,7 @@ function renderNotesPanel() {
         <span class="notes-bullet"></span>
         <textarea class="sched-notes-item-input" rows="1" data-note-id="${esc(n.id)}" placeholder="Type a note…"
                oninput="autoGrowNote(this); onScheduleNoteEdit('${n.id}', this.value)"
+               onkeydown="onScheduleNoteKey(event, '${n.id}')"
                onblur="onScheduleNoteBlur('${n.id}')">${esc(n.text)}</textarea>
         <button class="notes-del-btn" title="Delete" onmousedown="event.preventDefault()" onclick="deleteScheduleNote('${n.id}')">&#x2715;</button>
       </div>`).join('') : `<div class="notes-empty">Nothing yet</div>`;
@@ -5616,12 +5635,42 @@ function renderNotesPanel() {
   });
 }
 
-function addScheduleNote(cat) {
+// Adds a new empty note (with its dot) straight under `afterId`, or at the end of the list
+function addScheduleNote(cat, afterId) {
   const note = { id: genNoteId(), text: '', category: cat };
-  schedNoteItems.push(note);
+  const idx = afterId ? schedNoteItems.findIndex(n => n.id === afterId) : -1;
+  if (idx >= 0) schedNoteItems.splice(idx + 1, 0, note);
+  else schedNoteItems.push(note);
+  if (document.activeElement) document.activeElement.blur();
   renderNotesPanel();
-  const el = document.querySelector(`.sched-notes-item-input[data-note-id="${note.id}"]`);
-  if (el) el.focus();
+  focusScheduleNote(note.id);
+}
+
+function focusScheduleNote(id, atEnd) {
+  const el = document.querySelector(`.sched-notes-item-input[data-note-id="${id}"]`);
+  if (!el) return;
+  el.focus();
+  if (atEnd) el.setSelectionRange(el.value.length, el.value.length);
+  el.scrollIntoView({ block: 'nearest' });
+}
+
+// Enter starts a new dot point under this note; Backspace on an empty note removes it
+function onScheduleNoteKey(event, id) {
+  const note = schedNoteItems.find(n => n.id === id);
+  if (!note) return;
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    if (!note.text.trim()) return; // don't stack up blank dots
+    addScheduleNote(note.category, id);
+  } else if (event.key === 'Backspace' && !event.target.value) {
+    event.preventDefault();
+    const same = schedNoteItems.filter(n => n.category === note.category);
+    const prev = same[same.indexOf(note) - 1];
+    schedNoteItems = schedNoteItems.filter(n => n.id !== id);
+    renderNotesPanel();
+    flushScheduleNoteEdit();
+    if (prev) focusScheduleNote(prev.id, true);
+  }
 }
 
 // Leaving a note empty removes it; otherwise save straight away
