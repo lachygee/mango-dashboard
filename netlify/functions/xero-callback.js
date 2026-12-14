@@ -47,7 +47,7 @@ exports.handler = async (event) => {
     }
     const { tenantId, tenantName } = connections[0];
 
-    const store = getStore({ name: 'xero-tokens', consistency: 'strong' });
+    const store = getStore('xero-tokens');
     await store.setJSON('tokens', {
       access_token: tokenData.access_token,
       refresh_token: tokenData.refresh_token,

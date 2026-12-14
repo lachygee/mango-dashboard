@@ -8,7 +8,7 @@ const TOKEN_STORE = 'xero-tokens';
 const TOKEN_KEY = 'tokens';
 
 function tokenStore() {
-  return getStore({ name: TOKEN_STORE, consistency: 'strong' });
+  return getStore(TOKEN_STORE);
 }
 
 async function saveTokens(data) {

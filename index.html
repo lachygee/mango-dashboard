@@ -6661,6 +6661,10 @@ function handleXeroRedirectParams() {
   const status = params.get('xero');
   if (status === 'connected') {
     toast(`Xero connected${params.get('org') ? ' — ' + params.get('org') : ''}.`, 'ok');
+    // The saved connection can take up to a minute to show everywhere, so open Settings
+    // and re-check the status a few times.
+    switchTab('settings');
+    [5000, 20000, 60000].forEach(ms => setTimeout(() => { if (currentTab === 'settings') refreshXeroStatus(); }, ms));
   } else if (status === 'error') {
     toast('Xero connection failed: ' + (params.get('reason') || 'unknown error'), 'err');
   }
