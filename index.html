@@ -1193,6 +1193,16 @@
     .sched-tray-day-btn:hover { background: #15803d; color: white; border-color: #15803d; }
     .sched-tray-push { bottom: 21px; right: 3px; }
     @media (hover: none) { .sched-tray-days { display: flex; } }
+
+    /* ── "Lock to schedule?" prompt ── */
+    .lock-prompt {
+      position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 1000; width: 340px; max-width: calc(100vw - 2rem);
+      background: white; border: 1px solid #bbf7d0; border-left: 4px solid #2d6a4f; border-radius: 10px;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.18); padding: 0.85rem 0.95rem;
+    }
+    .lock-prompt-title { font-weight: 700; color: #1b4332; font-size: 0.92rem; margin-bottom: 0.3rem; }
+    .lock-prompt-text { font-size: 0.8rem; color: #374151; line-height: 1.45; }
+    .lock-prompt-actions { display: flex; justify-content: flex-end; gap: 0.45rem; margin-top: 0.7rem; }
   </style>
 </head>
 <body>
@@ -2329,6 +2339,9 @@ let schedMonthStart = null;    // first day of displayed month (month view)
 let schedNoteItems     = [];
 let schedNoteEditTimer = null;
 let notesNeedResave    = false;
+let clientsLoaded      = false;
+let schedLoaded        = false;
+let ensureLockedTimer  = null;
 
 const PRIORITY_ORDER = { 'Urgent': 3, 'High': 2, 'Medium': 1, 'Low': 0 };
 const PRIORITY_BADGE = { 'Urgent': 'p-urgent', 'High': 'p-high', 'Medium': 'p-medium', 'Low': 'p-low' };
@@ -2411,6 +2424,8 @@ function startSync() {
   _unsub = db.collection('clients').orderBy('name').onSnapshot(
     snap => {
       clients = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      clientsLoaded = true;
+      scheduleEnsureLockedJobs();
       setSyncStatus('live');
       renderAll();
       if (currentTab === 'schedule') renderSchedule();
@@ -2433,6 +2448,8 @@ function startSchedSync() {
       schedEntries = snap.docs
         .filter(d => d.id !== 'schedule-notes')
         .map(d => ({ id: d.id, ...d.data() }));
+      schedLoaded = true;
+      scheduleEnsureLockedJobs();
       try { renderNotesPanel(); } catch(e) { console.error('renderNotesPanel failed:', e); }
       if (currentTab === 'schedule') {
         try { renderSchedule(); } catch(e) { console.error('renderSchedule failed:', e); toast('Schedule render error: ' + e.message, 'err'); }
@@ -3186,6 +3203,7 @@ function renderSchedule() {
   clients.forEach(c => {
     if (!c.nextVisit) return;
     if (savedClientIds.has(c.id)) return;
+    if (isLockedClient(c)) return; // locked clients are always booked ahead, never suggested
     const nv = weekendToFriday(c.nextVisit);
     if (nv >= days[0] && nv <= days[6]) {
       suggested[nv].push(c);
@@ -3390,7 +3408,7 @@ function renderUnplacedTray(weekdays, suggested) {
         <span class="sched-tray-title">Unplaced Jobs</span>
         ${total ? `<span class="sched-job-count">${total}</span>` : ''}
       </div>
-      <div class="sched-tray-hint">Hover to schedule/push or drag to desired day</div>
+      <div class="sched-tray-hint">Hover to schedule/push the job or drag it to the desired day</div>
     </div>
     <div class="sched-tray-body">
       ${sections || '<div class="sched-empty-day">All jobs placed</div>'}
@@ -3553,6 +3571,7 @@ function renderMonthView(grid) {
   clients.forEach(c => {
     if (isMobileView()) return; // phones don't show suggested jobs
     if (!c.nextVisit || savedClientIds.has(c.id)) return;
+    if (isLockedClient(c)) return;
     const nv = weekendToFriday(c.nextVisit);
     if (nv >= firstISO && nv <= lastISO && suggested[nv]) {
       suggested[nv].push({ key: 'sug_' + c.id, type: 'client', clientId: c.id, date: nv, done: false });
@@ -3654,11 +3673,121 @@ async function handleSchedDrop(event, targetDate) {
         await db.collection('schedule').doc(entryId).update({ date: targetDate });
         cacheLastAction('job moved', [{ type: 'set', collection: 'schedule', id: entryId, data: prevEntryData }]);
         toast('Job moved.', 'ok');
+        if (entry.type === 'client') checkLockSuggestion(entry.clientId, targetDate, entryId);
       }
     }
   } catch(e) {
     toast('Move failed: ' + e.message, 'err');
   }
+}
+
+// ── Lock to schedule ─────────────────────────────────────────────────────────
+// A client with "Lock to schedule" ticked (and a regular frequency) always has its
+// next 2 visits booked as real schedule jobs, and never shows as a suggestion.
+// Each booking continues the pattern from the client's latest scheduled visit.
+// Booked jobs use a fixed id (lock_<client>_<date>) so two people with the dashboard
+// open at once can't double-book. Deleting a booked visit skips it (lockedThrough
+// remembers how far ahead has been booked) and the following one is booked instead.
+function isLockedClient(c) {
+  return !!(c && c.lockToSchedule && freqDays(c.frequency));
+}
+
+function scheduleEnsureLockedJobs() {
+  clearTimeout(ensureLockedTimer);
+  ensureLockedTimer = setTimeout(ensureLockedJobs, 1200);
+}
+
+async function ensureLockedJobs() {
+  if (!clientsLoaded || !schedLoaded || !auth.currentUser) return;
+  const todayISO  = toISO(todayDate());
+  const weekStart = toISO(getWeekStart(todayDate()));
+  const batch = db.batch();
+  let writes = 0;
+  clients.forEach(c => {
+    if (!isLockedClient(c)) return;
+    const freq = freqDays(c.frequency);
+    const entries  = schedEntries.filter(e => e.type === 'client' && e.clientId === c.id && e.date);
+    const upcoming = entries.filter(e => !e.done && !e.dismissed && e.date >= todayISO);
+    let need = 2 - upcoming.length;
+    if (need <= 0) return;
+
+    let last = entries.reduce((m, e) => (e.date > m ? e.date : m), '');
+    if (c.lockedThrough && c.lockedThrough > last) last = c.lockedThrough;
+    let next = last ? addDays(last, freq) : (c.nextVisit || '');
+    if (!next) return;
+    let guard = 0;
+    while (next < weekStart && guard++ < 200) next = addDays(next, freq); // keep the pattern, skip past weeks
+
+    let through = last;
+    while (need > 0) {
+      if (!entries.some(e => e.date === next && !e.dismissed)) {
+        batch.set(db.collection('schedule').doc(`lock_${c.id}_${next}`), {
+          type: 'client', clientId: c.id, date: next,
+          workers: [], jobNotes: '', done: false, locked: true,
+          hoursAllocated: null, hoursCompleted: null,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        writes++;
+      }
+      through = next;
+      need--;
+      next = addDays(next, freq);
+    }
+    if (through && through !== c.lockedThrough) {
+      batch.update(db.collection('clients').doc(c.id), { lockedThrough: through });
+      writes++;
+    }
+  });
+  if (!writes) return;
+  try { await batch.commit(); }
+  catch (e) { console.warn('Booking locked jobs failed:', e.message); }
+}
+
+// When a client that isn't locked gets scheduled on the same weekday as its previous
+// visit, at its usual frequency, offer to lock it to that schedule.
+const lockPromptShown = new Set();
+function checkLockSuggestion(clientId, date, excludeEntryId) {
+  const c = clients.find(x => x.id === clientId);
+  if (!c || c.lockToSchedule || c.lockPromptDismissed || lockPromptShown.has(clientId)) return;
+  const freq = freqDays(c.frequency);
+  if (!freq || !date) return;
+  const prev = schedEntries
+    .filter(e => e.type === 'client' && e.clientId === clientId && !e.dismissed && e.date && e.date < date && e.id !== excludeEntryId)
+    .map(e => e.date).sort().pop();
+  if (!prev) return;
+  const a = parseDate(prev), b = parseDate(date);
+  if (!a || !b || a.getDay() !== b.getDay()) return;
+  const diff = Math.round((b - a) / 86400000);
+  if (Math.abs(diff - freq) > 3) return;
+  lockPromptShown.add(clientId);
+  showLockPrompt(c, b);
+}
+
+function showLockPrompt(c, dateObj) {
+  document.querySelectorAll('.lock-prompt').forEach(el => el.remove());
+  const weekday = dateObj.toLocaleDateString('en-AU', { weekday: 'long' });
+  const el = document.createElement('div');
+  el.className = 'lock-prompt';
+  el.innerHTML = `
+    <div class="lock-prompt-title">&#128274; Lock to schedule?</div>
+    <div class="lock-prompt-text">I've noticed <strong>${esc(c.name)}</strong> has been scheduled on a ${esc(weekday)} at a regular interval (${esc(c.frequency || '')}). Do you want to lock it to this schedule? The next 2 visits will then always be booked in automatically.</div>
+    <div class="lock-prompt-actions">
+      <button class="btn btn-gray btn-sm" data-act="no">Not now</button>
+      <button class="btn btn-green btn-sm" data-act="yes">Lock it in</button>
+    </div>`;
+  el.querySelector('[data-act="yes"]').onclick = async () => {
+    el.remove();
+    try {
+      await db.collection('clients').doc(c.id).update({ lockToSchedule: true });
+      toast(`${c.name} locked to schedule.`, 'ok');
+      scheduleEnsureLockedJobs();
+    } catch (e) { toast('Could not lock: ' + e.message, 'err'); }
+  };
+  el.querySelector('[data-act="no"]').onclick = async () => {
+    el.remove();
+    try { await db.collection('clients').doc(c.id).update({ lockPromptDismissed: true }); } catch (e) { /* not important */ }
+  };
+  document.body.appendChild(el);
 }
 
 // Turns a suggested job into a real scheduled job on `date` (drag-drop and the tray's M–F buttons)
@@ -3673,6 +3802,7 @@ async function scheduleSuggestion(clientId, date) {
     });
     cacheLastAction(`${c ? c.name : 'job'} scheduled`, [{ type: 'delete', collection: 'schedule', id: ref.id }]);
     toast(`${c ? c.name : 'Job'} scheduled for ${fmtDate(date)}.`, 'ok');
+    checkLockSuggestion(clientId, date);
   } catch (e) {
     toast('Scheduling failed: ' + e.message, 'err');
   }
@@ -3718,6 +3848,7 @@ async function handleMonthDrop(event, targetDate) {
         await db.collection('schedule').doc(entryId).update({ date: targetDate });
         cacheLastAction('job moved', [{ type: 'set', collection: 'schedule', id: entryId, data: prevEntryData }]);
         toast('Job moved.', 'ok');
+        if (entry.type === 'client') checkLockSuggestion(entry.clientId, targetDate, entryId);
       }
     }
   } catch(e) {
@@ -3942,6 +4073,7 @@ async function saveEditJob() {
         createdAt: firebase.firestore.FieldValue.serverTimestamp(),
       });
       cacheLastAction(`${c ? c.name : 'job'} scheduled`, [{ type: 'delete', collection: 'schedule', id: ref.id }]);
+      checkLockSuggestion(clientId, editingJobDate);
     } else {
       const entryId = editingJobKey.slice(4);
       const entry    = schedEntries.find(e => e.id === entryId);
@@ -4054,12 +4186,7 @@ async function completeJobCore(key, date, hoursCompleted) {
     ];
     let message;
     if (days && c.lockToSchedule) {
-      const lockRef = await db.collection('schedule').add({
-        type: 'client', clientId, date: next,
-        workers: [], jobNotes: '', done: false,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-      });
-      ops.push({ type: 'delete', collection: 'schedule', id: lockRef.id });
+      scheduleEnsureLockedJobs(); // keeps the next 2 visits booked
       message = `✓ ${c.name} done — locked in for ${fmtDate(next)}`;
     } else {
       message = `✓ ${c.name} done${days ? ' — next ' + fmtDate(next) : ', set next visit manually'}`;
@@ -4087,12 +4214,7 @@ async function completeJobCore(key, date, hoursCompleted) {
         ];
         let message;
         if (days && c.lockToSchedule) {
-          const lockRef = await db.collection('schedule').add({
-            type: 'client', clientId: entry.clientId, date: next,
-            workers: [], jobNotes: '', done: false,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-          });
-          ops.push({ type: 'delete', collection: 'schedule', id: lockRef.id });
+          scheduleEnsureLockedJobs(); // keeps the next 2 visits booked
           message = `✓ ${c.name} done — locked in for ${fmtDate(next)}`;
         } else {
           message = `✓ ${c.name} done${days ? ' — next ' + fmtDate(next) : ', set next visit manually'}`;
