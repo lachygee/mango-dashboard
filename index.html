@@ -3380,7 +3380,8 @@ function renderUnplacedTray(weekdays, suggested) {
   const sections = weekdays.map(dayISO => {
     const list = suggested[dayISO] || [];
     if (!list.length) return '';
-    const label = parseDate(dayISO).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+    const dt = parseDate(dayISO);
+    const label = `${dt.toLocaleDateString('en-AU', { weekday: 'long' })} ${dt.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`;
     const chips = list.map(c => {
       const key = 'sug_' + c.id;
       let marks = '';
