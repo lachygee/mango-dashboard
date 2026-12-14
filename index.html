@@ -1178,6 +1178,21 @@
     }
     .sched-fullinfo:hover .sched-fullinfo-pop { display: block; }
     @media (max-width: 760px) { .sched-fullinfo { display: none; } }
+
+    /* ── Tray chips: M T W T F quick-schedule row on hover, push arrow above F ── */
+    .sched-tray-job { min-height: 46px; }
+    .sched-tray-days {
+      position: absolute; left: 0; right: 0; bottom: 0; display: none; gap: 2px;
+      padding: 2px 3px 3px; background: rgba(254, 252, 232, 0.97); border-radius: 0 0 4px 4px;
+    }
+    .sched-tray-job:hover .sched-tray-days { display: flex; }
+    .sched-tray-day-btn {
+      flex: 1; min-width: 0; height: 16px; padding: 0; border: 1px solid #86efac; border-radius: 4px;
+      background: white; color: #15803d; font-size: 0.6rem; font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    .sched-tray-day-btn:hover { background: #15803d; color: white; border-color: #15803d; }
+    .sched-tray-push { bottom: 21px; right: 3px; }
+    @media (hover: none) { .sched-tray-days { display: flex; } }
   </style>
 </head>
 <body>
@@ -3352,6 +3367,9 @@ function renderUnplacedTray(weekdays, suggested) {
                  title="${esc(c.name)}${c.area ? ' · ' + esc(c.area) : ''} (drag onto a day to schedule)">
         <button class="sched-tray-dismiss" title="Dismiss for this week" onclick="event.stopPropagation();dismissSchedJob('${key}','${dayISO}')">&#x2715;</button>
         <button class="sched-tray-push" title="Push to next week" onclick="event.stopPropagation();togglePushPopover('${key}')">&#8594;</button>
+        <div class="sched-tray-days" onclick="event.stopPropagation()">
+          ${weekdays.map((d, i) => `<button class="sched-tray-day-btn" title="Schedule on ${esc(parseDate(d).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'short' }))}" onclick="event.stopPropagation();scheduleSuggestion('${c.id}','${d}')">${'MTWTF'[i]}</button>`).join('')}
+        </div>
         <div class="sched-tray-job-name">${marks}${esc(c.name)}</div>
         ${c.area ? `<div class="sched-tray-job-sub">${esc(c.area)}</div>` : ''}
         ${pushPopoverKey === key ? `<div class="sched-push-popover sched-tray-popover" onclick="event.stopPropagation()">
@@ -3372,7 +3390,7 @@ function renderUnplacedTray(weekdays, suggested) {
         <span class="sched-tray-title">Unplaced Jobs</span>
         ${total ? `<span class="sched-job-count">${total}</span>` : ''}
       </div>
-      <div class="sched-tray-hint">Drag to schedule / click &#8594; to push</div>
+      <div class="sched-tray-hint">Hover to schedule/push or drag to desired day</div>
     </div>
     <div class="sched-tray-body">
       ${sections || '<div class="sched-empty-day">All jobs placed</div>'}
@@ -3627,16 +3645,7 @@ async function handleSchedDrop(event, targetDate) {
 
   try {
     if (key.startsWith('sug_')) {
-      const clientId = key.slice(4);
-      const c = clients.find(x => x.id === clientId);
-      const ref = await db.collection('schedule').add({
-        type: 'client', clientId, date: targetDate,
-        workers: [], jobNotes: '', done: false,
-        hoursAllocated: null, hoursCompleted: null,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-      });
-      cacheLastAction(`${c ? c.name : 'job'} scheduled`, [{ type: 'delete', collection: 'schedule', id: ref.id }]);
-      toast('Job added to schedule.', 'ok');
+      await scheduleSuggestion(key.slice(4), targetDate);
     } else {
       const entryId = key.slice(4);
       const entry   = schedEntries.find(e => e.id === entryId);
@@ -3649,6 +3658,23 @@ async function handleSchedDrop(event, targetDate) {
     }
   } catch(e) {
     toast('Move failed: ' + e.message, 'err');
+  }
+}
+
+// Turns a suggested job into a real scheduled job on `date` (drag-drop and the tray's M–F buttons)
+async function scheduleSuggestion(clientId, date) {
+  const c = clients.find(x => x.id === clientId);
+  try {
+    const ref = await db.collection('schedule').add({
+      type: 'client', clientId, date,
+      workers: [], jobNotes: '', done: false,
+      hoursAllocated: null, hoursCompleted: null,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+    cacheLastAction(`${c ? c.name : 'job'} scheduled`, [{ type: 'delete', collection: 'schedule', id: ref.id }]);
+    toast(`${c ? c.name : 'Job'} scheduled for ${fmtDate(date)}.`, 'ok');
+  } catch (e) {
+    toast('Scheduling failed: ' + e.message, 'err');
   }
 }
 
