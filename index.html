@@ -145,7 +145,7 @@
       align-items: center;
       background: white;
       border-bottom: 2px solid #e5e7eb;
-      padding: 0.6rem 1.5rem 0.6rem calc(2.25rem + 30px);
+      padding: 0.6rem 1.5rem;
     }
     .tab-btn {
       padding: 0.55rem 1.1rem;
@@ -1067,7 +1067,7 @@
     }
 
     /* ── Unplaced Jobs tray: 6th column, computer view only ── */
-    .sched-grid.has-tray { grid-template-columns: repeat(5, 250px) 250px; justify-content: start; }
+    .sched-grid.has-tray { grid-template-columns: repeat(6, minmax(150px, 1fr)); justify-content: stretch; }
     .sched-tray {
       background: #fffbeb; border: 2px dashed #fcd34d; border-radius: 10px;
       display: flex; flex-direction: column; min-height: 220px;
@@ -1113,6 +1113,52 @@
       }
       .sched-maps-strip:active { background: #dcfce7; }
     }
+
+    /* ── Tray hint + push arrow ── */
+    .sched-tray-header { flex-direction: column; gap: 0.15rem; }
+    .sched-tray-title-row { display: flex; align-items: center; gap: 0.4rem; }
+    .sched-tray-hint { font-size: 0.66rem; color: #b45309; opacity: 0.85; }
+    .sched-tray-push {
+      position: absolute; bottom: 2px; right: 2px; width: 17px; height: 15px; padding: 0;
+      border: 1px solid #d1d5db; border-radius: 4px; background: white; color: #374151;
+      font-size: 0.62rem; line-height: 1; cursor: pointer;
+      opacity: 0; transition: opacity 0.15s ease;
+    }
+    .sched-tray-job:hover .sched-tray-push { opacity: 1; }
+    .sched-tray-push:hover { background: #f3f4f6; }
+    .sched-tray-popover { top: calc(100% + 2px); right: 0; }
+
+    /* ── Quotes / Reminders card in the stats row ── */
+    .stat { justify-content: center; }
+    .notes-card {
+      position: relative; flex: 1 1 420px; min-width: 360px; max-width: 760px;
+      display: flex; gap: 0; height: 84px;
+      background: #f7fbf2; border: 1px solid #d9eac4; border-radius: 8px;
+    }
+    .notes-col { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0.4rem 0.7rem; }
+    .notes-col + .notes-col { border-left: 1px solid #d9eac4; }
+    .notes-col-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.2rem; }
+    .notes-col-title { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #1b4332; }
+    .notes-add-btn {
+      border: none; background: #e3f1d3; color: #1b4332; border-radius: 999px;
+      font-size: 0.66rem; font-weight: 600; padding: 0.1rem 0.5rem; cursor: pointer; font-family: inherit;
+    }
+    .notes-add-btn:hover { background: #cfe8b4; }
+    .notes-card .sched-notes-list { gap: 0.15rem; padding-right: 0.15rem; }
+    .notes-card .sched-notes-item { align-items: flex-start; gap: 0.35rem; font-size: 0.78rem; }
+    .notes-card .sched-notes-item-input { font-size: 0.78rem; line-height: 1.35; }
+    .notes-bullet { width: 5px; height: 5px; border-radius: 50%; background: #74a84a; flex-shrink: 0; margin-top: 0.42rem; }
+    .notes-col-quotes .notes-bullet { background: #d97706; }
+    .notes-del-btn {
+      border: none; background: none; color: #9ca3af; font-size: 0.62rem; cursor: pointer; padding: 0.1rem 0.15rem;
+      opacity: 0; transition: opacity 0.15s;
+    }
+    .sched-notes-item:hover .notes-del-btn, .sched-notes-item:focus-within .notes-del-btn { opacity: 1; }
+    .notes-del-btn:hover { color: #dc2626; }
+    .notes-empty { font-size: 0.74rem; color: #9ca3af; font-style: italic; }
+    .notes-saved { position: absolute; right: 0.5rem; bottom: 0.2rem; font-size: 0.62rem; color: #d97706; }
+    @media (max-width: 760px) { .notes-card { display: none; } }
+    @media (hover: none) { .sched-tray-push, .notes-del-btn { opacity: 1; } }
   </style>
 </head>
 <body>
@@ -1171,6 +1217,25 @@
   <div class="stat s-pending">
     <div class="stat-number" id="s-pending">0</div>
     <div class="stat-label">Pending Jobs</div>
+  </div>
+
+  <!-- Quotes / Reminders notes (computer view only) -->
+  <div class="notes-card">
+    <div class="notes-col notes-col-quotes">
+      <div class="notes-col-head">
+        <span class="notes-col-title">&#128172; Quotes</span>
+        <button class="notes-add-btn" onclick="addScheduleNote('quotes')" title="Add a quote note">+ Add</button>
+      </div>
+      <div class="sched-notes-list" id="sched-notes-list-quotes"></div>
+    </div>
+    <div class="notes-col notes-col-reminders">
+      <div class="notes-col-head">
+        <span class="notes-col-title">&#128276; Reminders</span>
+        <button class="notes-add-btn" onclick="addScheduleNote('reminders')" title="Add a reminder">+ Add</button>
+      </div>
+      <div class="sched-notes-list" id="sched-notes-list-reminders"></div>
+    </div>
+    <span class="notes-saved" id="sched-notes-saved"></span>
   </div>
 </div>
 
@@ -1267,22 +1332,6 @@
         <button class="btn btn-green btn-sm" onclick="addWorker()">+ Add Worker</button>
       </div>
     </div>
-  </div>
-
-  <!-- Schedule Notes -->
-  <div class="sched-notes-bar">
-    <div class="sched-notes-cols">
-      <div class="sched-notes-col">
-        <div class="sched-notes-col-heading">Quotes</div>
-        <div class="sched-notes-list" id="sched-notes-list-quotes"></div>
-      </div>
-      <div class="sched-notes-divider"></div>
-      <div class="sched-notes-col">
-        <div class="sched-notes-col-heading">Reminders</div>
-        <div class="sched-notes-list" id="sched-notes-list-reminders"></div>
-      </div>
-    </div>
-    <div class="sched-notes-saved" id="sched-notes-saved"></div>
   </div>
 
   <div class="sched-grid" id="sched-grid"></div>
@@ -2348,8 +2397,8 @@ function startSchedSync() {
       schedEntries = snap.docs
         .filter(d => d.id !== 'schedule-notes')
         .map(d => ({ id: d.id, ...d.data() }));
+      try { renderNotesPanel(); } catch(e) { console.error('renderNotesPanel failed:', e); }
       if (currentTab === 'schedule') {
-        try { renderNotesPanel(); } catch(e) { console.error('renderNotesPanel failed:', e); }
         try { renderSchedule(); } catch(e) { console.error('renderSchedule failed:', e); toast('Schedule render error: ' + e.message, 'err'); }
       }
       renderTable();
@@ -3108,8 +3157,8 @@ function renderSchedule() {
     }
   });
 
-  // Computer view: suggested jobs sit in the Unplaced Jobs tray (6th column) instead of
-  // the day columns. Phones keep them in the days, as before.
+  // Computer view: suggested jobs sit in the Unplaced Jobs tray (6th column).
+  // Phones don't show suggested jobs at all.
   const trayMode = !isMobileView();
   grid.classList.toggle('has-tray', trayMode);
 
@@ -3117,7 +3166,9 @@ function renderSchedule() {
 
   grid.innerHTML = visibleDays.map((dayISO, i) => {
     const dayEntries  = schedEntries.filter(e => e.date === dayISO && !e.dismissed);
-    const daySuggested = trayMode ? [] : (suggested[dayISO] || []);
+    // Suggested jobs never sit in the day columns: computer shows them in the tray,
+    // phones don't show them at all (the crew only needs confirmed jobs).
+    const daySuggested = [];
     const isToday = dayISO === todayISO;
 
     const allJobs = [
@@ -3213,8 +3264,14 @@ function renderUnplacedTray(weekdays, suggested) {
                  onclick="openJobDetail('${key}','${dayISO}')"
                  title="${esc(c.name)}${c.area ? ' · ' + esc(c.area) : ''} (drag onto a day to schedule)">
         <button class="sched-tray-dismiss" title="Dismiss for this week" onclick="event.stopPropagation();dismissSchedJob('${key}','${dayISO}')">&#x2715;</button>
+        <button class="sched-tray-push" title="Push to next week" onclick="event.stopPropagation();togglePushPopover('${key}')">&#8594;</button>
         <div class="sched-tray-job-name">${marks}${esc(c.name)}</div>
         ${c.area ? `<div class="sched-tray-job-sub">${esc(c.area)}</div>` : ''}
+        ${pushPopoverKey === key ? `<div class="sched-push-popover sched-tray-popover" onclick="event.stopPropagation()">
+          <div class="sched-push-popover-label">Push to:</div>
+          ${['Monday','Tuesday','Wednesday','Thursday','Friday'].map((d, i) =>
+            `<button class="sched-push-day-btn" onclick="event.stopPropagation();pushJob('${key}',${i})">${d}</button>`).join('')}
+        </div>` : ''}
       </div>`;
     }).join('');
     return `<div class="sched-tray-day">
@@ -3224,8 +3281,11 @@ function renderUnplacedTray(weekdays, suggested) {
   }).join('');
   return `<div class="sched-tray">
     <div class="sched-tray-header">
-      <span class="sched-tray-title">Unplaced Jobs</span>
-      ${total ? `<span class="sched-job-count">${total}</span>` : ''}
+      <div class="sched-tray-title-row">
+        <span class="sched-tray-title">Unplaced Jobs</span>
+        ${total ? `<span class="sched-job-count">${total}</span>` : ''}
+      </div>
+      <div class="sched-tray-hint">Drag to schedule / click &#8594; to push</div>
     </div>
     <div class="sched-tray-body">
       ${sections || '<div class="sched-empty-day">All jobs placed</div>'}
@@ -3235,7 +3295,7 @@ function renderUnplacedTray(weekdays, suggested) {
 
 // Switch between tray (computer) and in-day suggestions (phone) when the window is resized
 window.matchMedia('(max-width: 760px)').addEventListener('change', () => {
-  if (currentTab === 'schedule' && schedViewMode === 'week') renderSchedule();
+  if (currentTab === 'schedule') renderSchedule();
 });
 
 function renderSchedJob(job) {
@@ -3386,6 +3446,7 @@ function renderMonthView(grid) {
     if (d.getMonth() === month) suggested[toISO(d)] = [];
   }
   clients.forEach(c => {
+    if (isMobileView()) return; // phones don't show suggested jobs
     if (!c.nextVisit || savedClientIds.has(c.id)) return;
     const nv = weekendToFriday(c.nextVisit);
     if (nv >= firstISO && nv <= lastISO && suggested[nv]) {
@@ -5542,14 +5603,44 @@ function renderNotesPanel() {
     const list = document.getElementById('sched-notes-list-' + cat);
     if (!list) return;
     if (list.contains(document.activeElement)) return;   // don't clobber an in-progress edit
-    list.innerHTML = schedNoteItems.filter(n => n.category === cat).map(n => `
+    const items = schedNoteItems.filter(n => n.category === cat);
+    list.innerHTML = items.length ? items.map(n => `
       <div class="sched-notes-item">
-        <textarea class="sched-notes-item-input" rows="1"
+        <span class="notes-bullet"></span>
+        <textarea class="sched-notes-item-input" rows="1" data-note-id="${esc(n.id)}" placeholder="Type a note…"
                oninput="autoGrowNote(this); onScheduleNoteEdit('${n.id}', this.value)"
-               onblur="flushScheduleNoteEdit()">${esc(n.text)}</textarea>
-      </div>`).join('');
+               onblur="onScheduleNoteBlur('${n.id}')">${esc(n.text)}</textarea>
+        <button class="notes-del-btn" title="Delete" onmousedown="event.preventDefault()" onclick="deleteScheduleNote('${n.id}')">&#x2715;</button>
+      </div>`).join('') : `<div class="notes-empty">Nothing yet</div>`;
     list.querySelectorAll('.sched-notes-item-input').forEach(autoGrowNote);
   });
+}
+
+function addScheduleNote(cat) {
+  const note = { id: genNoteId(), text: '', category: cat };
+  schedNoteItems.push(note);
+  renderNotesPanel();
+  const el = document.querySelector(`.sched-notes-item-input[data-note-id="${note.id}"]`);
+  if (el) el.focus();
+}
+
+// Leaving a note empty removes it; otherwise save straight away
+function onScheduleNoteBlur(id) {
+  const note = schedNoteItems.find(n => n.id === id);
+  if (note && !note.text.trim()) {
+    schedNoteItems = schedNoteItems.filter(n => n.id !== id);
+    setTimeout(renderNotesPanel, 0);
+  }
+  flushScheduleNoteEdit();
+}
+
+function deleteScheduleNote(id) {
+  const note = schedNoteItems.find(n => n.id === id);
+  if (note && note.text.trim() && !confirm(`Delete this note?\n\n${note.text}`)) return;
+  schedNoteItems = schedNoteItems.filter(n => n.id !== id);
+  if (document.activeElement) document.activeElement.blur();
+  renderNotesPanel();
+  flushScheduleNoteEdit();
 }
 
 function autoGrowNote(el) {
