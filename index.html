@@ -2317,11 +2317,11 @@ let materialCsvParsed        = null;  // { creates, updates, errors } awaiting u
 
 // Xero integration is switched OFF until it's fixed: hides every Xero button, badge and
 // form field, and stops completed jobs from drafting invoices. Set to true to turn it back on.
-const XERO_ENABLED = false;
+const XERO_ENABLED = true;
 if (!XERO_ENABLED) document.body.classList.add('xero-off');
 
 // Materials tab is switched OFF for now (hidden from the tab bar). Set to true to turn it back on.
-const MATERIALS_ENABLED = false;
+const MATERIALS_ENABLED = true;
 if (!MATERIALS_ENABLED) document.body.classList.add('materials-off');
 
 const DEFAULT_BASE_ADDRESS = '30 Elsfield Way, Bassendean WA';
@@ -4969,15 +4969,20 @@ async function saveMaterial() {
   };
 
   try {
-    let id = editingMaterialId;
-    if (id) {
-      await db.collection('materials').doc(id).update(materialDoc);
+    // Material and its pricing are saved together, so a blocked/failed pricing write
+    // can't leave a half-saved material behind.
+    const batch = db.batch();
+    let ref;
+    if (editingMaterialId) {
+      ref = db.collection('materials').doc(editingMaterialId);
+      batch.update(ref, materialDoc);
     } else {
       materialDoc.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-      const ref = await db.collection('materials').add(materialDoc);
-      id = ref.id;
+      ref = db.collection('materials').doc();
+      batch.set(ref, materialDoc);
     }
-    await db.collection('materialPricing').doc(id).set(pricingDoc, { merge: true });
+    batch.set(db.collection('materialPricing').doc(ref.id), pricingDoc, { merge: true });
+    await batch.commit();
     toast('Material saved.', 'ok');
     closeMaterialModal();
   } catch(e) {
@@ -5110,17 +5115,22 @@ async function confirmMaterialsImport() {
   const plan = materialCsvParsed;
   if (!plan) return;
   try {
-    const batch = db.batch();
+    // Firestore batches hold at most 500 writes (2 per row), so big files are split up.
+    const batches = [db.batch()];
+    let ops = 0;
+    const nextBatch = () => { if (ops >= 400) { batches.push(db.batch()); ops = 0; } ops += 2; return batches[batches.length - 1]; };
     plan.creates.forEach(r => {
+      const batch = nextBatch();
       const ref = db.collection('materials').doc();
       batch.set(ref, { ...r.materialDoc, createdAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: TEAM_EMAIL });
       batch.set(db.collection('materialPricing').doc(ref.id), { ...r.pricingDoc, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: TEAM_EMAIL });
     });
     plan.updates.forEach(r => {
+      const batch = nextBatch();
       batch.update(db.collection('materials').doc(r.id), { ...r.materialDoc, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: TEAM_EMAIL });
       batch.set(db.collection('materialPricing').doc(r.id), { ...r.pricingDoc, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: TEAM_EMAIL }, { merge: true });
     });
-    await batch.commit();
+    for (const b of batches) await b.commit();
     toast(`Imported: ${plan.creates.length} created, ${plan.updates.length} updated.`, 'ok');
     closeMaterialsImport();
   } catch(e) {

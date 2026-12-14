@@ -3,11 +3,14 @@
 // a Firebase ID token — this is the one function that is intentionally NOT
 // protected by verifyFirebaseToken (per spec). It only exchanges a one-time
 // authorisation code for tokens; it can't be used to do anything else.
-const { getStore } = require('@netlify/blobs');
+const { getStore, connectLambda } = require('@netlify/blobs');
 
 const DASHBOARD_URL = 'https://mangodashboard.netlify.app';
 
 exports.handler = async (event) => {
+  // Lambda-style functions must hook Netlify Blobs up to the request before getStore()
+  // (where the Xero tokens live), otherwise every call fails with MissingBlobsEnvironmentError.
+  connectLambda(event);
   const { code, error: oauthError } = event.queryStringParameters || {};
 
   if (oauthError) {

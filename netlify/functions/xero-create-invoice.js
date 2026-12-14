@@ -2,10 +2,14 @@
 // (per the no-Firestore-secrets-server-side constraint) — the dashboard sends
 // everything the invoice needs in the request body, and writes the result back
 // onto the job doc itself afterward.
+const { connectLambda } = require('@netlify/blobs');
 const { verifyFirebaseToken } = require('./lib/verify-token');
 const { getXeroClient } = require('./lib/xero-client');
 
 exports.handler = async (event) => {
+  // Lambda-style functions must hook Netlify Blobs up to the request before getStore()
+  // (where the Xero tokens live), otherwise every call fails with MissingBlobsEnvironmentError.
+  connectLambda(event);
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Method not allowed' }) };
   }

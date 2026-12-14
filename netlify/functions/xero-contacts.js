@@ -1,7 +1,11 @@
+const { connectLambda } = require('@netlify/blobs');
 const { verifyFirebaseToken } = require('./lib/verify-token');
 const { getXeroClient } = require('./lib/xero-client');
 
 exports.handler = async (event) => {
+  // Lambda-style functions must hook Netlify Blobs up to the request before getStore()
+  // (where the Xero tokens live), otherwise every call fails with MissingBlobsEnvironmentError.
+  connectLambda(event);
   try {
     await verifyFirebaseToken(event.headers.authorization || event.headers.Authorization);
   } catch (e) {
