@@ -3810,7 +3810,7 @@ function openJobDetail(key, date) {
     jobNotes    = entry.jobNotes  || '';
     tools       = entry.tools     || [];
     batteries   = parseInt(entry.batteries) || 0;
-    completedAt = entry.done ? (entry.completedAt || entry.doneDate || '') : '';
+    completedAt = entry.done ? (entry.doneDate || entry.completedAt || '') : '';
     attachments = entry.attachments || [];
   }
 
@@ -3847,7 +3847,14 @@ function closeJobDetail() {
 // without touching the toast or the global undo cache, so callers can either
 // handle one job (markSchedJobDone) or batch many into a single undo (markAllDoneForDay).
 async function completeJobCore(key, date, hoursCompleted) {
-  const doneDate    = toISO(todayDate());
+  // A job counts as done on the day it's listed under, not the day "done" is clicked
+  // (so ticking yesterday's job off today still records yesterday as the visit).
+  // completedAt keeps the real click time for reference.
+  let doneDate = date || toISO(todayDate());
+  if (key.startsWith('ent_')) {
+    const listed = schedEntries.find(e => e.id === key.slice(4));
+    if (listed && listed.date) doneDate = listed.date;
+  }
   const completedAt = new Date().toISOString();
   const hc = typeof hoursCompleted === 'number' ? Math.round(hoursCompleted * 100) / 100 : null;
 
