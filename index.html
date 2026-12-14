@@ -3745,10 +3745,10 @@ async function ensureLockedJobs() {
 
 // When a client that isn't locked gets scheduled on the same weekday as its previous
 // visit, at its usual frequency, offer to lock it to that schedule.
-const lockPromptShown = new Set();
+// Asks every time the pattern is seen ("Not now" only closes the box).
 function checkLockSuggestion(clientId, date, excludeEntryId) {
   const c = clients.find(x => x.id === clientId);
-  if (!c || c.lockToSchedule || c.lockPromptDismissed || lockPromptShown.has(clientId)) return;
+  if (!c || c.lockToSchedule) return;
   const freq = freqDays(c.frequency);
   if (!freq || !date) return;
   const prev = schedEntries
@@ -3759,7 +3759,6 @@ function checkLockSuggestion(clientId, date, excludeEntryId) {
   if (!a || !b || a.getDay() !== b.getDay()) return;
   const diff = Math.round((b - a) / 86400000);
   if (Math.abs(diff - freq) > 3) return;
-  lockPromptShown.add(clientId);
   showLockPrompt(c, b);
 }
 
@@ -3783,10 +3782,7 @@ function showLockPrompt(c, dateObj) {
       scheduleEnsureLockedJobs();
     } catch (e) { toast('Could not lock: ' + e.message, 'err'); }
   };
-  el.querySelector('[data-act="no"]').onclick = async () => {
-    el.remove();
-    try { await db.collection('clients').doc(c.id).update({ lockPromptDismissed: true }); } catch (e) { /* not important */ }
-  };
+  el.querySelector('[data-act="no"]').onclick = () => el.remove();
   document.body.appendChild(el);
 }
 
