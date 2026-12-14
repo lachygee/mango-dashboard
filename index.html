@@ -1203,6 +1203,9 @@
     .sched-tray-day { padding-top: 0.5rem; }
     .sched-tray-day + .sched-tray-day { border-top: 1px solid #fcd34d; }
     .sched-tray-day:first-child { padding-top: 0; }
+
+    /* Xero tab: logo badge, sits at the far right of the tab bar */
+    .xero-tab-logo { width: 1.05em; height: 1.05em; vertical-align: -0.17em; margin-right: 0.15rem; }
   </style>
 </head>
 <body>
@@ -1290,7 +1293,7 @@
   <button class="tab-btn"            id="tab-pending"  onclick="switchTab('pending')">&#128203; Pending Jobs</button>
   <button class="tab-btn"            id="tab-quotes"   onclick="switchTab('quotes')">&#128233; To Quote<span class="tab-badge" id="quotes-badge"></span></button>
   <button class="tab-btn materials-only" id="tab-materials" onclick="switchTab('materials')">&#128230; Materials</button>
-  <button class="tab-btn xero-only"  id="tab-settings"  onclick="switchTab('settings')">&#9881;&#65039; Settings</button>
+  <button class="tab-btn xero-only"  id="tab-settings"  onclick="switchTab('settings')" style="margin-left:auto"><svg class="xero-tab-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#13B5EA"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg> Xero</button>
 </div>
 
 <!-- ── Clients panel ── -->
