@@ -30,6 +30,9 @@ deleted three working functions). Always make changes here and push.
   dashboard's "To Quote" tab.
 - `extract-pdf`, `save-pdf-upload` — backend for the dashboard's "Upload Work
   Order PDF" feature.
+- `summarize-job` — condenses long email-derived job notes into a short summary
+  for schedule cards (Claude Haiku via ANTHROPIC_API_KEY). The dashboard stores
+  the result on the schedule entry (`notesSummary`, `notesSummaryFor`).
 
 ## People working on this
 

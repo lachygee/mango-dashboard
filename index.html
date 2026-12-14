@@ -1161,6 +1161,23 @@
     @media (hover: none) { .sched-tray-push, .notes-del-btn { opacity: 1; } }
 
     .notes-card { height: auto; min-height: 84px; max-height: 132px; }
+
+    /* ── Condensed email-job notes + "Full info" hover (computer) ── */
+    .sched-job-notes-condensed { color: #4b5563; }
+    .sched-notes-pending { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .sched-fullinfo { position: relative; display: inline-block; margin-top: 0.25rem; }
+    .sched-fullinfo-btn {
+      border: 1px solid #d1d5db; background: white; color: #374151; border-radius: 999px;
+      font-size: 0.64rem; font-weight: 600; padding: 0.08rem 0.45rem; cursor: help; font-family: inherit;
+    }
+    .sched-fullinfo-pop {
+      display: none; position: absolute; left: 0; top: calc(100% + 4px); z-index: 60;
+      width: 340px; max-height: 360px; overflow-y: auto;
+      background: white; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+      padding: 0.6rem 0.7rem; font-size: 0.76rem; line-height: 1.45; color: #1f2937; white-space: pre-wrap; cursor: text;
+    }
+    .sched-fullinfo:hover .sched-fullinfo-pop { display: block; }
+    @media (max-width: 760px) { .sched-fullinfo { display: none; } }
   </style>
 </head>
 <body>
@@ -2317,10 +2334,10 @@ auth.onAuthStateChanged(user => {
     screen.style.display = 'none';
     startSync();
     if (XERO_ENABLED) handleXeroRedirectParams();
-    // Phones open on the Schedule tab instead of Clients (once per page load)
+    // The dashboard opens on the Schedule tab (once per page load)
     if (!openedDefaultTab) {
       openedDefaultTab = true;
-      if (window.matchMedia('(max-width: 760px)').matches) switchTab('schedule');
+      switchTab('schedule');
     }
   } else {
     screen.style.display = 'flex';
@@ -3230,6 +3247,71 @@ function renderSchedule() {
   }).join('') + (trayMode ? renderUnplacedTray(days.slice(0, 5), suggested) : '');
 }
 
+// ── Condensed notes for jobs that came from an agency email ───────────────────
+// Those notes are the pasted email (often very long), so the card shows a short AI
+// summary instead, with a "Full info" hover on computer. Tapping the card (phone)
+// still opens the job details with everything.
+function isEmailJob(job) {
+  if (job.type !== 'oneoff') return false;
+  if (job.fromEmail || job.quoteRequestId) return true;
+  if (Array.isArray(job.attachments) && job.attachments.length) return true;
+  return /^(Contact|Access): /m.test(job.jobNotes || '');
+}
+
+function notesHash(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return String(h >>> 0);
+}
+
+function renderJobNotesHtml(job, jobNotes) {
+  if (!isEmailJob(job)) return `<div class="sched-job-notes">${esc(jobNotes)}</div>`;
+  const fresh = job.notesSummary && job.notesSummaryFor === notesHash(jobNotes);
+  if (!fresh && job.id) queueJobSummary(job.id);
+  const shortText = fresh ? job.notesSummary : jobNotes;
+  return `<div class="sched-job-notes sched-job-notes-condensed${fresh ? '' : ' sched-notes-pending'}">${esc(shortText)}</div>
+    <div class="sched-fullinfo" onclick="event.stopPropagation()">
+      <button class="sched-fullinfo-btn" type="button">&#9432; Full info</button>
+      <div class="sched-fullinfo-pop">${esc(jobNotes)}</div>
+    </div>`;
+}
+
+const summaryInFlight = new Set();
+const summaryFailed   = new Set();
+const summaryQueue    = [];
+function queueJobSummary(entryId) {
+  if (summaryInFlight.has(entryId) || summaryFailed.has(entryId) || summaryQueue.includes(entryId)) return;
+  summaryQueue.push(entryId);
+  setTimeout(runSummaryQueue, 0);
+}
+async function runSummaryQueue() {
+  while (summaryQueue.length && summaryInFlight.size < 2) {
+    const id = summaryQueue.shift();
+    summaryInFlight.add(id);
+    summariseJob(id).finally(() => { summaryInFlight.delete(id); runSummaryQueue(); });
+  }
+}
+async function summariseJob(entryId) {
+  const entry = schedEntries.find(e => e.id === entryId);
+  const user = auth.currentUser;
+  if (!entry || !entry.jobNotes || !user) return;
+  const notes = entry.jobNotes;
+  try {
+    const token = await user.getIdToken();
+    const resp = await fetch('/.netlify/functions/summarize-job', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ name: entry.name || '', address: entry.address || '', notes }),
+    });
+    const out = await resp.json().catch(() => null);
+    if (!resp.ok || !out || !out.summary) throw new Error((out && out.error) || 'HTTP ' + resp.status);
+    await db.collection('schedule').doc(entryId).update({ notesSummary: out.summary, notesSummaryFor: notesHash(notes) });
+  } catch (e) {
+    summaryFailed.add(entryId); // don't keep retrying this session; the full notes stay visible
+    console.warn('Job summary failed for', entryId, e.message);
+  }
+}
+
 // True on phones / narrow screens (same breakpoint as the mobile CSS)
 function isMobileView() {
   return window.matchMedia('(max-width: 760px)').matches;
@@ -3407,7 +3489,7 @@ function renderSchedJob(job) {
       ${(!done && hoursAllocated != null) ? `<span class="sched-job-hours">&#9200; ${fmtHours(hoursAllocated)} allocated</span>` : ''}
     </div>
     ${toolsHtml}
-    ${jobNotes    ? `<div class="sched-job-notes">${esc(jobNotes)}</div>` : ''}
+    ${jobNotes ? renderJobNotesHtml(job, jobNotes) : ''}
     ${isSug && clientNotes ? `<div class="sched-job-client-notes">&#128203; ${esc(clientNotes)}</div>` : ''}
     ${isSug ? `<div class="sched-job-bottom-row">
       <div class="sched-suggested-label">suggested</div>
@@ -5494,6 +5576,7 @@ async function saveConvertPending() {
       workers:     getSelectedWorkers('cv-worker-picker'),
       jobNotes:    document.getElementById('cv-notes').value.trim(),
       ...(Array.isArray(j.attachments) && j.attachments.length ? { attachments: j.attachments } : {}),
+      ...((j.source === 'email' || j.source === 'pdf_upload' || j.quoteRequestId) ? { fromEmail: true } : {}),
       hoursAllocated,
       hoursCompleted: null,
       done:        false,
