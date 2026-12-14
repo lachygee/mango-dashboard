@@ -49,7 +49,14 @@ contributor"). The team has one seat, so the repo was made public on 2026-12-10
 to let both Lachy and Tom deploy. Never commit secrets — they live in Netlify
 environment variables. If the repo is made private again, deploys will stop.
 
-## Hidden features
+## Feature flags
 
-`XERO_ENABLED` and `MATERIALS_ENABLED` flags near the top of the script in
-`index.html` are `false` for now; set to `true` to bring those features back.
+Near the top of the script in `index.html`:
+- `XERO_ENABLED` is `true` (on for everyone since Dec 2026). Set it to `BETA` to
+  limit Xero to browsers opened with `?beta=1` (`?beta=0` turns beta off).
+- `MATERIALS_ENABLED` is `false` until Firestore rules allow the `materials`,
+  `materialCategories` and `materialPricing` collections.
+
+Xero invoices copy the client's most recent Xero invoice, re-dated to the job's
+date (`xero-create-invoice`); only regular clients with a matched Xero contact
+and auto-invoice ticked get drafts.

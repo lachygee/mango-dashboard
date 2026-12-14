@@ -476,6 +476,7 @@
       transition: border-color 0.15s;
     }
     .sched-day.drag-over { border-color: #2d6a4f; background: #f0fdf4; }
+    .sched-day.sched-today { border-color: #86efac; }
 
     .sched-day-header {
       display: flex;
@@ -486,8 +487,10 @@
       border-bottom: 1px solid #e5e7eb;
       gap: 0.18rem;
     }
+    .sched-today .sched-day-header { background: #f0fdf4; }
     .sched-day-header-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.3rem; }
     .sched-day-name { grid-column: 2; text-align: center; font-size: 0.984rem; font-weight: 700; color: #1a1a1a; }
+    .sched-today .sched-day-name { color: #15803d; }
     .sched-markall-btn {
       grid-column: 1; justify-self: start;
       width: 20px; height: 20px; border-radius: 5px;
@@ -529,6 +532,7 @@
       background: #f9fafb; border-bottom: 1px solid #f0fdf4;
       min-height: 1.55rem;
     }
+    .sched-today .sched-avail-row { background: #f0fdf4; border-bottom-color: #bbf7d0; }
     .avail-chip {
       background: #dcfce7; color: #15803d;
       border-radius: 999px; padding: 0.04rem 0.4rem;
@@ -1203,25 +1207,35 @@
     /* Xero tab: logo badge, sits at the far right of the tab bar */
     .xero-tab-logo { width: 1.05em; height: 1.05em; vertical-align: -0.17em; margin-right: 0.15rem; }
 
-    /* ── Week view day columns: header area (date, weather, worker chips) as a title bar ── */
-    /* Runs edge to edge over the column's 2px (transparent) border and follows its rounded top. */
-    .sched-day-header {
-      background: #e6f2ea;
-      margin: -2px -2px 0;
-      border-radius: 10px 10px 0 0;
-      border-bottom: 1px solid #e5e7eb;
+
+    /* ── Week view day columns: header (date / weather / workers) as an outlined box ── */
+    .sched-day-headbox {
+      margin: 0.45rem 0.45rem 0.4rem;
+      border: 1px solid #cfe3d6;
+      border-radius: 8px;
+      overflow: hidden;
     }
-    .sched-avail-row {
-      background: #e6f2ea;
-      margin: 0 -2px;
-      border-bottom: 1px solid #e5e7eb;
+    .sched-day-headbox .sched-day-header {
+      background: transparent; border: none; border-radius: 0; padding: 0; gap: 0;
     }
-    /* One divider, under the whole header area */
-    .sched-day-header:has(+ .sched-avail-row) { border-bottom-color: transparent; }
-    /* Today: solid brand-green header, white date; weather pill + chips keep their light backgrounds */
-    .sched-today .sched-day-header,
-    .sched-today .sched-avail-row { background: #2d6a4f; }
-    .sched-today .sched-day-name { color: #fff; }
+    .sched-day-headbox .sched-day-header-top { padding: 0.4rem 0.6rem; }
+    .sched-day-headbox .sched-hrow-weather {
+      padding: 0.35rem 0.6rem; border-top: 1px solid #edf3ef; min-height: 2rem;
+      display: flex; justify-content: center; align-items: center;
+    }
+    .sched-day-headbox .sched-weather-mini { margin-top: 0; }
+    .sched-day-headbox .sched-avail-row {
+      background: transparent; border: none; border-top: 1px solid #edf3ef;
+      padding: 0.35rem 0.6rem; min-height: 1.95rem;
+    }
+    /* Today: soft green column (as before) + dark green outline and a thick bar across the top */
+    .sched-day.sched-today { box-shadow: inset 0 5px 0 #2d6a4f, 0 1px 4px rgba(0,0,0,0.07); padding-top: 4px; }
+    .sched-today .sched-day-headbox { border-color: #2d6a4f; background: #f0fdf4; }
+    .sched-today .sched-day-headbox .sched-day-header,
+    .sched-today .sched-day-headbox .sched-avail-row { background: transparent; }
+    .sched-today .sched-day-headbox .sched-hrow-weather,
+    .sched-today .sched-day-headbox .sched-avail-row { border-top-color: #cfe8d6; }
+    .sched-today .sched-day-name { color: #2d6a4f; }
   </style>
 </head>
 <body>
@@ -2332,9 +2346,9 @@ const BETA = (() => {
   } catch (e) { return false; }
 })();
 
-// Xero integration: in beta testing — only visible/active with ?beta=1 (see above).
+// Xero integration: ON for everyone (tested in beta Dec 2026). Set to BETA to limit it to ?beta=1 again.
 // Hides every Xero button, badge and form field otherwise, and completed jobs don't draft invoices.
-const XERO_ENABLED = BETA;
+const XERO_ENABLED = true;
 if (!XERO_ENABLED) document.body.classList.add('xero-off');
 
 // Materials tab is switched OFF until Firestore rules allow the materials,
@@ -3278,15 +3292,17 @@ function renderSchedule() {
                ondragover="event.preventDefault();this.classList.add('drag-over')"
                ondragleave="this.classList.remove('drag-over')"
                ondrop="handleSchedDrop(event,'${dayISO}')">
+      <div class="sched-day-headbox">
       <div class="sched-day-header">
         <div class="sched-day-header-top">
           ${allJobs.length ? `<button class="sched-markall-btn" title="Mark all jobs complete" onclick="event.stopPropagation();markAllDoneForDay('${dayISO}','${esc(dayLabel)}')">&#10003;</button>` : '<span></span>'}
           <span class="sched-day-name">${esc(dayLabel)}</span>
           ${allJobs.length ? `<span class="sched-job-count">${allJobs.length}</span>` : ''}
         </div>
-        <div class="sched-weather-mini">${renderWeatherMini(dayISO)}</div>
+        <div class="sched-hrow-weather"><div class="sched-weather-mini">${renderWeatherMini(dayISO)}</div></div>
       </div>
-      ${availHtml ? `<div class="sched-avail-row">${availHtml}</div>` : ''}
+      <div class="sched-avail-row">${availHtml}</div>
+      </div>
       <div class="sched-day-body">
         ${bodyHtml || '<div class="sched-empty-day">No jobs</div>'}
       </div>
