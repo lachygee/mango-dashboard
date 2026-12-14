@@ -2,5 +2,12 @@
   publish = "."
   functions = "netlify/functions"
 
+# The Firebase web config apiKey in index.html is public by design (it only
+# identifies the Firebase project; access is controlled by Firebase Auth and
+# security rules). Tell Netlify's secrets scan it's expected, so builds don't
+# fail on it. Real secrets stay in Netlify environment variables.
+[build.environment]
+  SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyCFiWskL2vRgfO4x56uS6OMLRIleojb8JQ"
+
 [functions]
   node_bundler = "esbuild"
