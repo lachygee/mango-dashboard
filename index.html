@@ -2315,13 +2315,25 @@ let editingMaterialId        = null;
 let materialDetailId         = null;
 let materialCsvParsed        = null;  // { creates, updates, errors } awaiting user confirmation
 
-// Xero integration is switched OFF until it's fixed: hides every Xero button, badge and
-// form field, and stops completed jobs from drafting invoices. Set to true to turn it back on.
-const XERO_ENABLED = true;
+// Beta testing: open the dashboard with ?beta=1 to switch beta features on in THIS browser
+// only (remembered, so Xero's redirect back to the dashboard keeps it on); ?beta=0 turns it off.
+const BETA = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('beta');
+    if (q === '1') localStorage.setItem('mangoBeta', '1');
+    if (q === '0') localStorage.removeItem('mangoBeta');
+    return localStorage.getItem('mangoBeta') === '1';
+  } catch (e) { return false; }
+})();
+
+// Xero integration: in beta testing — only visible/active with ?beta=1 (see above).
+// Hides every Xero button, badge and form field otherwise, and completed jobs don't draft invoices.
+const XERO_ENABLED = BETA;
 if (!XERO_ENABLED) document.body.classList.add('xero-off');
 
-// Materials tab is switched OFF for now (hidden from the tab bar). Set to true to turn it back on.
-const MATERIALS_ENABLED = true;
+// Materials tab is switched OFF until Firestore rules allow the materials,
+// materialCategories and materialPricing collections. Set to true to turn it back on.
+const MATERIALS_ENABLED = false;
 if (!MATERIALS_ENABLED) document.body.classList.add('materials-off');
 
 const DEFAULT_BASE_ADDRESS = '30 Elsfield Way, Bassendean WA';
