@@ -1165,19 +1165,6 @@
     /* ── Condensed email-job notes + "Full info" hover (computer) ── */
     .sched-job-notes-condensed { color: #4b5563; }
     .sched-notes-pending { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .sched-fullinfo { position: relative; display: inline-block; margin-top: 0.25rem; }
-    .sched-fullinfo-btn {
-      border: 1px solid #d1d5db; background: white; color: #374151; border-radius: 999px;
-      font-size: 0.64rem; font-weight: 600; padding: 0.08rem 0.45rem; cursor: help; font-family: inherit;
-    }
-    .sched-fullinfo-pop {
-      display: none; position: absolute; left: 0; top: calc(100% + 4px); z-index: 60;
-      width: 340px; max-height: 360px; overflow-y: auto;
-      background: white; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.18);
-      padding: 0.6rem 0.7rem; font-size: 0.76rem; line-height: 1.45; color: #1f2937; white-space: pre-wrap; cursor: text;
-    }
-    .sched-fullinfo:hover .sched-fullinfo-pop { display: block; }
-    @media (max-width: 760px) { .sched-fullinfo { display: none; } }
 
     /* ── Tray chips: M T W T F quick-schedule row on hover, push arrow above F ── */
     .sched-tray-job { min-height: 46px; }
@@ -1203,6 +1190,19 @@
     .lock-prompt-title { font-weight: 700; color: #1b4332; font-size: 0.92rem; margin-bottom: 0.3rem; }
     .lock-prompt-text { font-size: 0.8rem; color: #374151; line-height: 1.45; }
     .lock-prompt-actions { display: flex; justify-content: flex-end; gap: 0.45rem; margin-top: 0.7rem; }
+
+    /* ── One-off job cards: one even text colour (between the old grey and solid) ── */
+    .sched-job.job-type-oneoff .sched-job-name,
+    .sched-job.job-type-oneoff .sched-job-suburb,
+    .sched-job.job-type-oneoff .sched-job-worker,
+    .sched-job.job-type-oneoff .sched-job-notes,
+    .sched-job.job-type-oneoff .sched-job-hours,
+    .sched-job.job-type-oneoff .tool-chip { color: #4b5563; }
+
+    /* ── Unplaced tray: divider line between days ── */
+    .sched-tray-day { padding-top: 0.5rem; }
+    .sched-tray-day + .sched-tray-day { border-top: 1px solid #fcd34d; }
+    .sched-tray-day:first-child { padding-top: 0; }
   </style>
 </head>
 <body>
@@ -3286,8 +3286,7 @@ function renderSchedule() {
 
 // ── Condensed notes for jobs that came from an agency email ───────────────────
 // Those notes are the pasted email (often very long), so the card shows a short AI
-// summary instead, with a "Full info" hover on computer. Tapping the card (phone)
-// still opens the job details with everything.
+// summary instead. Clicking the card opens the job details with the full notes.
 function isEmailJob(job) {
   if (job.type !== 'oneoff') return false;
   if (job.fromEmail || job.quoteRequestId) return true;
@@ -3306,11 +3305,7 @@ function renderJobNotesHtml(job, jobNotes) {
   const fresh = job.notesSummary && job.notesSummaryFor === notesHash(jobNotes);
   if (!fresh && job.id) queueJobSummary(job.id);
   const shortText = fresh ? job.notesSummary : jobNotes;
-  return `<div class="sched-job-notes sched-job-notes-condensed${fresh ? '' : ' sched-notes-pending'}">${esc(shortText)}</div>
-    <div class="sched-fullinfo" onclick="event.stopPropagation()">
-      <button class="sched-fullinfo-btn" type="button">&#9432; Full info</button>
-      <div class="sched-fullinfo-pop">${esc(jobNotes)}</div>
-    </div>`;
+  return `<div class="sched-job-notes sched-job-notes-condensed${fresh ? '' : ' sched-notes-pending'}">${esc(shortText)}</div>`;
 }
 
 const summaryInFlight = new Set();
