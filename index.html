@@ -5435,7 +5435,7 @@ function renderWeatherMini(dayISO) {
   const pctLabel  = chance != null ? `${chance}%` : '—';
   const amtLabel  = rainAmtStr(w);
   const tempLabel = w.tempMax != null ? `${w.tempMax}°` : '';
-  const src       = w.source === 'openmeteo' ? '<span style="color:#9ca3af;font-size:0.58rem"> OM</span>' : '';
+  const src       = ''; // forecast source label ("OM" = Open-Meteo) removed
   const icon      = weatherIconFor(w);
 
   return `<div class="sched-weather-mini ${colorCls}">
